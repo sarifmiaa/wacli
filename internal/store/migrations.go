@@ -66,7 +66,30 @@ func (d *DB) ensureSchema() error {
 		}
 	}
 
+	// Detect FTS availability based on actual DB state, not just whether the
+	// migration ran. The migration sets ftsEnabled as a side effect, but once
+	// it's recorded as applied it's skipped on every subsequent Open().
+	d.ftsEnabled = d.detectFTSEnabled()
+
 	return nil
+}
+
+// detectFTSEnabled checks whether the FTS5 virtual table and its triggers are
+// present and working. Called after migrations to set the ftsEnabled flag
+// regardless of whether the migration ran this session.
+func (d *DB) detectFTSEnabled() bool {
+	exists, err := d.tableExists("messages_fts")
+	if err != nil || !exists {
+		return false
+	}
+	row := d.sql.QueryRow(
+		`SELECT COUNT(1) FROM sqlite_master WHERE type='trigger' AND name IN ('messages_ai','messages_ad','messages_au')`,
+	)
+	var count int
+	if err := row.Scan(&count); err != nil || count < 3 {
+		return false
+	}
+	return true
 }
 
 func migrateCoreSchema(d *DB) error {

@@ -228,6 +228,14 @@ func (a *App) storeParsedMessage(ctx context.Context, pm wa.ParsedMessage) error
 	// under the canonical PN-based chat instead of a separate LID chat.
 	pm.Chat = a.wa.ResolveLIDToPN(ctx, pm.Chat)
 
+	// Also resolve the sender JID if it's a LID.
+	if pm.SenderJID != "" {
+		if senderJID, err := types.ParseJID(pm.SenderJID); err == nil {
+			resolved := a.wa.ResolveLIDToPN(ctx, senderJID)
+			pm.SenderJID = resolved.String()
+		}
+	}
+
 	chatJID := pm.Chat.String()
 	chatName := a.wa.ResolveChatName(ctx, pm.Chat, pm.PushName)
 	if err := a.db.UpsertChat(chatJID, chatKind(pm.Chat), chatName, pm.Timestamp); err != nil {
